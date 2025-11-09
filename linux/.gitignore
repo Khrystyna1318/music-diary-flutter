@@ -1,0 +1,23 @@
+flutter/ephemeral
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+pubspec.lock
+
+# Build outputs
+build/
+ios/Pods/
+android/.gradle/
+android/app/build/
+
+# IDE
+.vscode/
+.idea/
+
+# Firebase generated
+lib/firebase_options.dart
+
+# Misc
+*.log
