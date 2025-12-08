@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
 import '../theme/app_theme.dart';
 import '../widgets/custom_text_field.dart';
+import '../services/analytics_service.dart';
+
 import 'home_screen.dart';
 import 'register_screen.dart';
 
@@ -17,20 +21,38 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscure = true;
+  bool _loading = false;
 
-  static const demoEmail = 'demo@musicdiary.test';
-  static const demoPassword = '123456';
+  final _auth = FirebaseAuth.instance;
 
-  void _tryLogin() {
-    if (_formKey.currentState?.validate() ?? false) {
-      if (_emailController.text.trim() == demoEmail &&
-          _passwordController.text == demoPassword) {
-        Navigator.pushReplacementNamed(context, HomeScreen.routeName);
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Невірний email або пароль')),
-        );
+  Future<void> _tryLogin() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    setState(() => _loading = true);
+    try {
+      await _auth.signInWithEmailAndPassword(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+      );
+
+      await AnalyticsService.instance.logLogin(method: 'email');
+
+      if (!mounted) return;
+      Navigator.pushReplacementNamed(context, HomeScreen.routeName);
+    } on FirebaseAuthException catch (e) {
+      String message = 'Помилка входу';
+      if (e.code == 'user-not-found') {
+        message = 'Користувача з таким email не знайдено';
+      } else if (e.code == 'wrong-password') {
+        message = 'Невірний пароль';
       }
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } catch (e) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Помилка: $e')));
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -84,8 +106,6 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                         const SizedBox(height: 30),
-
-                        // поля вводу
                         CustomTextField(
                           controller: _emailController,
                           label: 'Email',
@@ -104,50 +124,60 @@ class _LoginScreenState extends State<LoginScreen> {
                           label: 'Пароль',
                           obscureText: _obscure,
                           validator: (v) =>
-                              v == null || v.length < 4 ? 'Мінімум 4 символи' : null,
+                              v == null || v.length < 6
+                                  ? 'Мінімум 6 символів'
+                                  : null,
                           suffixIcon: IconButton(
                             icon: Icon(
-                              _obscure ? Icons.visibility_off : Icons.visibility,
+                              _obscure
+                                  ? Icons.visibility_off
+                                  : Icons.visibility,
                             ),
                             onPressed: () =>
                                 setState(() => _obscure = !_obscure),
                           ),
                         ),
                         const SizedBox(height: 30),
-
-                        // кнопка УВІЙТИ
                         SizedBox(
                           width: double.infinity,
                           child: ElevatedButton(
-                            onPressed: _tryLogin,
+                            onPressed: _loading ? null : _tryLogin,
                             style: ElevatedButton.styleFrom(
-                              foregroundColor: Colors.white, // білий текст
+                              foregroundColor: Colors.white,
                             ),
-                            child: const Text('Увійти'),
+                            child: _loading
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text('Увійти'),
                           ),
                         ),
-
                         const SizedBox(height: 12),
-
-                        // кнопка РЕЄСТРАЦІЯ
                         SizedBox(
                           width: double.infinity,
                           child: OutlinedButton(
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const RegisterScreen(),
-                                ),
-                              );
-                            },
+                            onPressed: _loading
+                                ? null
+                                : () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            const RegisterScreen(),
+                                      ),
+                                    );
+                                  },
                             style: OutlinedButton.styleFrom(
                               side: const BorderSide(
                                 color: AppTheme.primaryColor,
                                 width: 1.5,
                               ),
-                              foregroundColor:
-                                  AppTheme.primaryColor, // фіолетовий текст
+                              foregroundColor: AppTheme.primaryColor,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
@@ -162,14 +192,13 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           ),
                         ),
-
                         const SizedBox(height: 12),
-
-                        // кнопка Пропустити
                         TextButton(
-                          onPressed: () => Navigator.pushReplacementNamed(
-                              context, HomeScreen.routeName),
-                          child: const Text('Пропустити →'),
+                          onPressed: _loading
+                              ? null
+                              : () => Navigator.pushReplacementNamed(
+                                  context, HomeScreen.routeName),
+                          child: const Text('Пропустити → (демо без входу)'),
                         ),
                       ],
                     ),

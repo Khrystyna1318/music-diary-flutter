@@ -1,6 +1,11 @@
+// lib/screens/home_screen.dart
 import 'package:flutter/material.dart';
+
 import '../theme/app_theme.dart';
 import '../models/music_entry.dart';
+import '../services/entries_service.dart';
+import '../services/analytics_service.dart';
+
 import 'login_screen.dart';
 import 'details_screen.dart';
 import 'add_entry_screen.dart';
@@ -15,65 +20,26 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  // стартові демо-дані
-  final List<MusicEntry> _items = [
-    const MusicEntry(
-      title: 'Bohemian Rhapsody',
-      artist: 'Queen',
-      rating: 5,
-      notes: 'An absolute masterpiece! The operatic section gives me chills every time.',
-      coverUrl: 'https://picsum.photos/seed/queen/200/200',
-    ),
-    const MusicEntry(
-      title: 'Stairway to Heaven',
-      artist: 'Led Zeppelin',
-      rating: 5,
-      notes: 'The guitar solo is legendary. Perfect for late-night listening.',
-      coverUrl: 'https://picsum.photos/seed/zeppelin/200/200',
-    ),
-    const MusicEntry(
-      title: 'Blinding Lights',
-      artist: 'The Weeknd',
-      rating: 4,
-      notes: '80s synthwave vibes! Great for driving at night.',
-      coverUrl: 'https://picsum.photos/seed/weeknd/200/200',
-    ),
-  ];
-
   String _query = '';
   final _searchController = TextEditingController();
 
-  List<MusicEntry> get _filtered {
-    if (_query.trim().isEmpty) return _items;
-    final q = _query.toLowerCase();
-    return _items.where((e) =>
-      e.title.toLowerCase().contains(q) ||
-      e.artist.toLowerCase().contains(q) ||
-      e.notes.toLowerCase().contains(q)
-    ).toList();
-  }
-
-  Future<void> _openAdd() async {
-    final result = await Navigator.push<MusicEntry>(
-      context,
-      MaterialPageRoute(builder: (_) => const AddEntryScreen()),
-    );
-    if (result != null) {
-      setState(() => _items.insert(0, result));
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Додано: ${result.title}')),
-      );
-    }
-  }
+  void _logout() =>
+      Navigator.pushReplacementNamed(context, LoginScreen.routeName);
 
   void _openDetails(MusicEntry entry) {
+    AnalyticsService.instance.logOpenEntry(entry);
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => DetailsScreen(entry: entry)),
     );
   }
 
-  void _logout() => Navigator.pushReplacementNamed(context, LoginScreen.routeName);
+  Future<void> _openAdd() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const AddEntryScreen()),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +59,10 @@ class _HomeScreenState extends State<HomeScreen> {
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [AppTheme.backgroundGradientStart, AppTheme.backgroundGradientEnd],
+            colors: [
+              AppTheme.backgroundGradientStart,
+              AppTheme.backgroundGradientEnd
+            ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -101,7 +70,6 @@ class _HomeScreenState extends State<HomeScreen> {
         child: SafeArea(
           child: Column(
             children: [
-              // пошук
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 child: TextField(
@@ -124,16 +92,56 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-              // список
               Expanded(
-                child: ListView.separated(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  itemCount: _filtered.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
-                  itemBuilder: (_, i) => _EntryCard(
-                    entry: _filtered[i],
-                    onTap: () => _openDetails(_filtered[i]),
-                  ),
+                child: StreamBuilder<List<MusicEntry>>(
+                  stream: EntriesService.instance.entriesStream(),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(
+                        child: CircularProgressIndicator(),
+                      );
+                    }
+                    if (snapshot.hasError) {
+                      return Center(
+                        child: Text(
+                          'Помилка завантаження: ${snapshot.error}',
+                          textAlign: TextAlign.center,
+                        ),
+                      );
+                    }
+
+                    var items = snapshot.data ?? [];
+
+                    final q = _query.trim().toLowerCase();
+                    if (q.isNotEmpty) {
+                      items = items
+                          .where(
+                            (e) =>
+                                e.title.toLowerCase().contains(q) ||
+                                e.artist.toLowerCase().contains(q) ||
+                                e.notes.toLowerCase().contains(q),
+                          )
+                          .toList();
+                    }
+
+                    if (items.isEmpty) {
+                      return const Center(
+                        child: Text('Ще немає записів. Додай перший!'),
+                      );
+                    }
+
+                    return ListView.separated(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 8),
+                      itemCount: items.length,
+                      separatorBuilder: (_, __) =>
+                          const SizedBox(height: 12),
+                      itemBuilder: (_, i) => _EntryCard(
+                        entry: items[i],
+                        onTap: () => _openDetails(items[i]),
+                      ),
+                    );
+                  },
                 ),
               ),
             ],
@@ -167,52 +175,67 @@ class _EntryCard extends StatelessWidget {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.network(
-                  entry.coverUrl,
-                  width: 64,
-                  height: 64,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
-                    width: 64,
-                    height: 64,
-                    color: Colors.grey.shade300,
-                    child: const Icon(Icons.music_note, size: 32),
-                  ),
-                ),
+                child: entry.coverUrl.isEmpty
+                    ? Container(
+                        width: 64,
+                        height: 64,
+                        color: Colors.grey.shade300,
+                        child: const Icon(Icons.music_note, size: 32),
+                      )
+                    : Image.network(
+                        entry.coverUrl,
+                        width: 64,
+                        height: 64,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          width: 64,
+                          height: 64,
+                          color: Colors.grey.shade300,
+                          child:
+                              const Icon(Icons.music_note, size: 32),
+                        ),
+                      ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(entry.title,
-                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
-                    Text(entry.artist,
-                      style: theme.textTheme.bodyMedium?.copyWith(color: Colors.black54),
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(
+                      entry.title,
+                      style: theme.textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      entry.artist,
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(color: Colors.black54),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     const SizedBox(height: 6),
                     Row(
                       children: List.generate(
                         5,
-                        (i) => Icon(i < entry.rating ? Icons.star : Icons.star_border,
-                            size: 18, color: Colors.amber),
+                        (i) => Icon(
+                          i < entry.rating
+                              ? Icons.star
+                              : Icons.star_border,
+                          size: 18,
+                          color: Colors.amber,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text(entry.notes, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    Text(
+                      entry.notes,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ],
                 ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Опції',
-                onSelected: (v) => ScaffoldMessenger.of(context)
-                    .showSnackBar(SnackBar(content: Text('$v — поки що демо 🙂'))),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'Редагувати', child: Text('Редагувати')),
-                  PopupMenuItem(value: 'Поділитися', child: Text('Поділитися')),
-                  PopupMenuItem(value: 'Видалити', child: Text('Видалити')),
-                ],
               ),
             ],
           ),
@@ -238,7 +261,8 @@ class _AppDrawer extends StatelessWidget {
               accountEmail: Text('demo@musicdiary.test'),
               currentAccountPicture: CircleAvatar(
                 backgroundColor: Colors.white,
-                child: Text('KS', style: TextStyle(color: AppTheme.primaryColor)),
+                child: Text('KS',
+                    style: TextStyle(color: AppTheme.primaryColor)),
               ),
             ),
             ListTile(
@@ -250,14 +274,15 @@ class _AppDrawer extends StatelessWidget {
               leading: const Icon(Icons.settings),
               title: const Text('Налаштування'),
               onTap: () {
-                Navigator.pop(context); // закрити Drawer
+                Navigator.pop(context);
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                  MaterialPageRoute(
+                    builder: (_) => const SettingsScreen(),
+                  ),
                 );
               },
             ),
-
             const Spacer(),
             ListTile(
               leading: const Icon(Icons.logout),
