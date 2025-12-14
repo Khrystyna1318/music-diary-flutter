@@ -1,8 +1,11 @@
+// lib/screens/settings_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart'; // kIsWeb
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:provider/provider.dart';
 
 import '../theme/app_theme.dart';
+import '../providers/theme_provider.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -35,6 +38,24 @@ class SettingsScreen extends StatelessWidget {
       ),
       body: ListView(
         children: [
+          // ✅ Перемикач теми (SharedPreferences)
+          Consumer<ThemeProvider>(
+            builder: (context, themeProv, _) {
+              return SwitchListTile(
+                secondary: const Icon(Icons.dark_mode),
+                title: const Text('Темна тема'),
+                subtitle: const Text(
+                  'Зберігається локально (SharedPreferences)',
+                ),
+                value: themeProv.isDark,
+                onChanged: (v) async => await themeProv.setDark(v),
+              );
+            },
+          ),
+
+          const Divider(),
+
+          // Crashlytics (як було)
           ListTile(
             leading: const Icon(Icons.bug_report),
             title: const Text('Надіслати тестовий краш у Crashlytics'),
@@ -43,7 +64,6 @@ class SettingsScreen extends StatelessWidget {
             ),
             onTap: () => _testCrash(context),
           ),
-          // тут можуть бути інші налаштування
         ],
       ),
     );
