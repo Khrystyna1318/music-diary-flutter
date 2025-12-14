@@ -46,4 +46,20 @@ class EntriesService {
       'createdAt': FieldValue.serverTimestamp(),
     });
   }
+    /// Оновити запис у Firestore
+  Future<void> updateEntry(MusicEntry entry) async {
+    if (entry.id.isEmpty) {
+      throw ArgumentError('entry.id порожній — неможливо оновити документ');
+    }
+    await _userEntriesCol.doc(entry.id).update({
+      ...entry.toMap(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Видалити запис у Firestore
+  Future<void> deleteEntry(String entryId) async {
+    await _userEntriesCol.doc(entryId).delete();
+  }
+
 }

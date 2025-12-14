@@ -2,13 +2,14 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/music_entry.dart';
-import '../services/entries_service.dart';
+import '../repositories/entries_repository.dart';
 
 enum EntriesStatus { idle, loading, data, error }
 
 class EntriesProvider extends ChangeNotifier {
-  final EntriesService _service;
-  EntriesProvider(this._service);
+  final EntriesRepository _repo;
+  EntriesProvider(this._repo);
+
 
   EntriesStatus status = EntriesStatus.idle;
   String? errorMessage;
@@ -23,7 +24,7 @@ class EntriesProvider extends ChangeNotifier {
     errorMessage = null;
     notifyListeners();
 
-    _sub = _service.entriesStream().listen(
+    _sub = _repo.watchEntries().listen(
       (data) {
         entries = data;
         status = EntriesStatus.data;
@@ -52,4 +53,12 @@ class EntriesProvider extends ChangeNotifier {
     disposeStream();
     super.dispose();
   }
+
+  Future<void> deleteEntry(String id) async {
+  await _repo.deleteEntry(id);
+  }
+  Future<void> updateEntry(MusicEntry entry) async {
+    await _repo.updateEntry(entry);
+  }
+
 }

@@ -21,6 +21,8 @@ import 'screens/home_screen.dart';
 import 'screens/register_screen.dart';
 
 import 'theme/app_theme.dart';
+import 'repositories/entries_repository.dart';
+
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -58,11 +60,13 @@ class MusicDiaryRoot extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(
-          create: (_) =>
-              EntriesProvider(EntriesService.instance)..startListening(),
+          create: (_) => EntriesProvider(
+            EntriesRepository(EntriesService.instance),
+          )..startListening(),
         ),
 
-        // ✅ Передаємо вже ініціалізований ThemeProvider
+
+        // Передаємо вже ініціалізований ThemeProvider
         ChangeNotifierProvider.value(value: themeProvider),
       ],
       child: const MusicDiaryApp(),
