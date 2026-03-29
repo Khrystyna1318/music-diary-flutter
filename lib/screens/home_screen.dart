@@ -1,9 +1,10 @@
 // lib/screens/home_screen.dart
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../theme/app_theme.dart';
 import '../models/music_entry.dart';
-import '../services/entries_service.dart';
+import '../providers/entries_provider.dart';
 import '../services/analytics_service.dart';
 
 import 'login_screen.dart';
@@ -42,9 +43,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       drawer: _AppDrawer(onLogout: _logout),
       appBar: AppBar(
@@ -92,25 +97,46 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
+
+              // ✅ Замість StreamBuilder — Provider + стани
               Expanded(
-                child: StreamBuilder<List<MusicEntry>>(
-                  stream: EntriesService.instance.entriesStream(),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
+                child: Consumer<EntriesProvider>(
+                  builder: (context, prov, _) {
+                    final status = prov.status;
+
+                    // LOADING / IDLE
+                    if (status == EntriesStatus.loading ||
+                        status == EntriesStatus.idle) {
                       return const Center(
                         child: CircularProgressIndicator(),
                       );
                     }
-                    if (snapshot.hasError) {
+
+                    // ERROR
+                    if (status == EntriesStatus.error) {
                       return Center(
-                        child: Text(
-                          'Помилка завантаження: ${snapshot.error}',
-                          textAlign: TextAlign.center,
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Помилка завантаження:\n${prov.errorMessage}',
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 12),
+                              ElevatedButton(
+                                onPressed: prov.retry,
+                                child: const Text('Спробувати ще раз'),
+                              ),
+                            ],
+                          ),
                         ),
                       );
                     }
 
-                    var items = snapshot.data ?? [];
+                    // DATA
+                    var items = prov.entries;
 
                     final q = _query.trim().toLowerCase();
                     if (q.isNotEmpty) {
@@ -132,10 +158,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
                     return ListView.separated(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 8),
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
                       itemCount: items.length,
-                      separatorBuilder: (_, __) =>
-                          const SizedBox(height: 12),
+                      separatorBuilder: (_, __) => const SizedBox(height: 12),
                       itemBuilder: (_, i) => _EntryCard(
                         entry: items[i],
                         onTap: () => _openDetails(items[i]),
@@ -191,8 +218,7 @@ class _EntryCard extends StatelessWidget {
                           width: 64,
                           height: 64,
                           color: Colors.grey.shade300,
-                          child:
-                              const Icon(Icons.music_note, size: 32),
+                          child: const Icon(Icons.music_note, size: 32),
                         ),
                       ),
               ),
@@ -220,9 +246,7 @@ class _EntryCard extends StatelessWidget {
                       children: List.generate(
                         5,
                         (i) => Icon(
-                          i < entry.rating
-                              ? Icons.star
-                              : Icons.star_border,
+                          i < entry.rating ? Icons.star : Icons.star_border,
                           size: 18,
                           color: Colors.amber,
                         ),
@@ -261,8 +285,10 @@ class _AppDrawer extends StatelessWidget {
               accountEmail: Text('demo@musicdiary.test'),
               currentAccountPicture: CircleAvatar(
                 backgroundColor: Colors.white,
-                child: Text('KS',
-                    style: TextStyle(color: AppTheme.primaryColor)),
+                child: Text(
+                  'KS',
+                  style: TextStyle(color: AppTheme.primaryColor),
+                ),
               ),
             ),
             ListTile(
